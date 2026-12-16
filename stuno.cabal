@@ -1,0 +1,50 @@
+cabal-version: 3.4
+name: stuno
+version: 0.1.0.0
+build-type: Simple
+
+common warnings
+  ghc-options:
+    -Wall
+    -Wcompat
+    -Widentities
+    -Wincomplete-record-updates
+    -Wincomplete-uni-patterns
+    -Wmissing-deriving-strategies
+    -Wpartial-fields
+    -Wredundant-constraints
+  default-language: GHC2021
+  default-extensions:
+    DerivingStrategies
+    OverloadedStrings
+
+library
+  import: warnings
+  hs-source-dirs: src
+  exposed-modules:
+    Stuno.Domain.Money
+  build-depends:
+    base >= 4.18 && < 5,
+    text >= 2.0 && < 3
+
+executable stuno
+  import: warnings
+  hs-source-dirs: app
+  main-is: Main.hs
+  build-depends:
+    base >= 4.18 && < 5,
+    stuno
+
+test-suite stuno-test
+  import: warnings
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Spec.hs
+  other-modules:
+    Stuno.MoneySpec
+  build-depends:
+    QuickCheck >= 2.14 && < 3,
+    base >= 4.18 && < 5,
+    hspec >= 2.11 && < 3,
+    stuno,
+    text >= 2.0 && < 3
