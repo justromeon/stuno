@@ -10,7 +10,7 @@
 
 ### Design Principles
 - **Auditability first:** Every summary total and every classified item carries explicit lineage back to exact source files, 1-based CSV record numbers, and source record IDs.
-- **No silent approximations:** Exact base-10 decimal arithmetic (`Data.Scientific` validated to ISO-4217 minor-unit scale); zero `Float`/`Double` usage; zero silent rounding; zero guessing on ambiguous matches.
+- **No silent approximations:** Exact fixed-point base-10 arithmetic (`Integer` minor units at ISO-4217 scale); zero `Float`/`Double` usage; zero silent rounding; zero guessing on ambiguous matches.
 - **Fail-closed boundary validation:** All rows across both input CSVs are validated before reconciliation runs. Any structural, formatting, precision, or primary-key integrity error aborts the run with a complete, structured JSON error report.
 - **Pure core, thin CLI shell:** All domain logic, validation, reconciliation, and report construction live in a pure Haskell library (`src/`) decoupled from CLI/file I/O (`app/`), enabling future reuse in a web service.
 - **Byte-for-byte determinism:** Identical inputs and configuration produce identical JSON output across runs.
@@ -73,7 +73,7 @@ Closed enum parsed case-insensitively and serialized in canonical PascalCase:
 `CapitalCall | Investment | Distribution | ManagementFee | Expense | Refund | Reversal`
 
 ### 2.5 Exact Monetary Arithmetic & Sign Convention
-- **Representation:** Internal `Money` module (`Stuno.Domain.Money`) wraps `Data.Scientific` (Clojure `BigDecimal` analogue) paired with `Currency`, exposing exact addition, subtraction, negation, comparison, and fixed-scale decimal string formatting.
+- **Representation:** Internal `Money` module (`Stuno.Domain.Money`) stores exact fixed-point `Integer` minor units paired with `Currency` (making sub-minor-unit precision unrepresentable), exposing exact addition, subtraction, negation, comparison, and fixed-scale decimal string formatting.
 - **No floating point:** `Float` and `Double` are never used anywhere in the codebase.
 - **Precision policy:** Sub-minor-unit precision (e.g., `10.005` for `USD`, `100.5` for `JPY`) and scientific notation (`1e5`) are rejected at validation (`ExcessDecimalPrecision` / `InvalidAmountFormat`). Valid inputs with fewer fractional digits than the currency scale (e.g., `100` or `100.5` for `USD`) are exact and serialize padded to the currency's minor-unit scale (`"100.00"`, `"100.50"`). For scale-`0` currencies (`JPY`), any decimal point is rejected.
 - **Sign convention (fund bank account perspective):**
@@ -404,7 +404,6 @@ stuno --bank <PATH> --ledger <PATH> [--output <PATH>] [--date-window <INT>] [--c
 - **Core Libraries:**
   - `base`, `text`, `bytestring`, `containers`, `vector`
   - `cassava` — RFC 4180 CSV decoding by header name
-  - `scientific` — exact base-10 decimal arithmetic
   - `time` — `Day` and calendar date arithmetic (`diffDays`)
   - `validation-selective` — Applicative error accumulation
   - `aeson` + `aeson-pretty` — deterministic JSON encoding (`confCompare = compare`)
@@ -427,7 +426,7 @@ stuno/
 │   ├── Stuno/
 │   │   ├── Domain/
 │   │   │   ├── Types.hs            -- BankActual, LedgerEntry, EntryType, Currency, RecordRef
-│   │   │   └── Money.hs            -- Exact Scientific-backed Money, scale validation, formatting
+│   │   │   └── Money.hs            -- Fixed-point minor-unit Integer Money, scale validation, formatting
 │   │   ├── Csv.hs                  -- Raw CSV decoding via cassava + 1-based record indexing
 │   │   ├── Validate.hs             -- Applicative boundary validation & duplicate ID detection
 │   │   ├── Reconcile.hs            -- Pure 6-pass deterministic reconciliation engine
