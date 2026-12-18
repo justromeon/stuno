@@ -8,6 +8,7 @@ module Stuno.Domain.Money
   , currencyScale
   , formatCurrency
   , parseNonZeroMoney
+  , validateAmountSyntax
   , zeroMoney
   , moneyCurrency
   , formatMoney
@@ -95,6 +96,12 @@ parseNonZeroMoney currency raw = do
   let minorUnits = intPart * (10 ^ scale) + fracVal * (10 ^ (scale - fracLen))
   when (minorUnits == 0) (Left ZeroAmount)
   pure (Money currency (applySign sign minorUnits))
+
+validateAmountSyntax :: Text -> Either ParseMoneyError ()
+validateAmountSyntax raw = do
+  let (_, unsigned) = stripSign (T.strip raw)
+  (intPart, fracVal, _) <- parseUnsignedParts unsigned
+  when (intPart == 0 && fracVal == 0) (Left ZeroAmount)
 
 stripSign :: Text -> (Sign, Text)
 stripSign txt =

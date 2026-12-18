@@ -18,6 +18,7 @@ import Stuno.Domain.Money
   , parseCurrency
   , parseNonZeroMoney
   , subMoney
+  , validateAmountSyntax
   , zeroMoney
   )
 import Test.Hspec (Spec, describe, expectationFailure, it, shouldBe)
@@ -137,6 +138,13 @@ spec = do
             , (JPY, "-0")
             ]
       mapM_ (\(currency, raw) -> parseNonZeroMoney currency raw `shouldBe` Left ZeroAmount) zeroInputs
+
+    it "validates currency-independent amount syntax and non-zero checks" $ do
+      validateAmountSyntax "100.005" `shouldBe` Right ()
+      validateAmountSyntax " -0.0001 " `shouldBe` Right ()
+      validateAmountSyntax "1e5" `shouldBe` Left InvalidAmountFormat
+      validateAmountSyntax "0.00" `shouldBe` Left ZeroAmount
+      validateAmountSyntax "-0.000" `shouldBe` Left ZeroAmount
 
   describe "Money exact arithmetic and currency safety" $ do
     it "adds and subtracts same-currency decimals with exact base-10 precision (0.10 + 0.20 == 0.30)" $ do
