@@ -2,6 +2,8 @@ module Stuno.Domain.Money
   ( Currency (..)
   , CurrencyError (..)
   , Money
+  , MoneyKey
+  , CurrencyCashFlow (..)
   , ParseMoneyError (..)
   , CurrencyMismatchError (..)
   , parseCurrency
@@ -11,11 +13,14 @@ module Stuno.Domain.Money
   , validateAmountSyntax
   , zeroMoney
   , moneyCurrency
+  , moneyKey
   , formatMoney
   , addMoney
   , subMoney
   , compareMoney
   , negateMoney
+  , selectCurrency
+  , partitionCurrencyCashFlow
   ) where
 
 import Control.Monad (when)
@@ -72,6 +77,18 @@ formatCurrency currency =
     USD -> "USD"
 
 data Money = Money Currency Integer
+  deriving stock (Eq, Show)
+
+data MoneyKey = MoneyKey Currency Integer
+  deriving stock (Eq, Ord, Show)
+
+data CurrencyCashFlow a b = CurrencyCashFlow
+  { cashFlowBankItems :: [a]
+  , cashFlowBankTotal :: Money
+  , cashFlowLedgerItems :: [b]
+  , cashFlowLedgerTotal :: Money
+  , cashFlowNetVariance :: Money
+  }
   deriving stock (Eq, Show)
 
 data ParseMoneyError
@@ -149,6 +166,9 @@ zeroMoney currency = Money currency 0
 moneyCurrency :: Money -> Currency
 moneyCurrency (Money currency _) = currency
 
+moneyKey :: Money -> MoneyKey
+moneyKey (Money currency minorUnits) = MoneyKey currency minorUnits
+
 formatMoney :: Money -> Text
 formatMoney (Money currency minorUnits) =
   case currencyScale currency of
@@ -181,3 +201,36 @@ withSameCurrency combine (Money c1 a) (Money c2 b)
 
 negateMoney :: Money -> Money
 negateMoney (Money currency minorUnits) = Money currency (negate minorUnits)
+
+selectCurrency :: Currency -> (a -> Money) -> [a] -> ([a], Money)
+selectCurrency target getMoney xs =
+  let (matched, totalUnits) = collectCurrencyUnits target getMoney xs
+   in (matched, Money target totalUnits)
+
+partitionCurrencyCashFlow
+  :: Currency
+  -> (a -> Money)
+  -> [a]
+  -> (b -> Money)
+  -> [b]
+  -> CurrencyCashFlow a b
+partitionCurrencyCashFlow target getBankMoney bankItems getLedgerMoney ledgerItems =
+  let (matchedBanks, bankUnits) = collectCurrencyUnits target getBankMoney bankItems
+      (matchedLedgers, ledgerUnits) = collectCurrencyUnits target getLedgerMoney ledgerItems
+   in CurrencyCashFlow
+        { cashFlowBankItems = matchedBanks
+        , cashFlowBankTotal = Money target bankUnits
+        , cashFlowLedgerItems = matchedLedgers
+        , cashFlowLedgerTotal = Money target ledgerUnits
+        , cashFlowNetVariance = Money target (bankUnits - ledgerUnits)
+        }
+
+collectCurrencyUnits :: Currency -> (a -> Money) -> [a] -> ([a], Integer)
+collectCurrencyUnits target getMoney xs =
+  let matched =
+        [ (x, minorUnits)
+        | x <- xs
+        , let Money currency minorUnits = getMoney x
+        , currency == target
+        ]
+   in (map fst matched, foldl' (\acc (_, units) -> acc + units) 0 matched)

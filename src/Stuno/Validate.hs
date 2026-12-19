@@ -9,8 +9,11 @@ module Stuno.Validate
   , ValidationError (..)
   , CsvInput (..)
   , RawInputs (..)
+  , ReadInputs (..)
   , ValidatedInputs (..)
+  , fileReadError
   , validateInputs
+  , validateReadInputs
   , formatErrorCode
   , validationErrorCode
   , validationErrorRowNumber
@@ -133,11 +136,24 @@ data RawInputs = RawInputs
   }
   deriving stock (Eq, Show)
 
+data ReadInputs = ReadInputs
+  { readBankInput :: Either ValidationError CsvInput
+  , readLedgerInput :: Either ValidationError CsvInput
+  }
+  deriving stock (Eq, Show)
+
 data ValidatedInputs = ValidatedInputs
   { validatedBankActuals :: [BankActual]
   , validatedLedgerEntries :: [LedgerEntry]
   }
   deriving stock (Eq, Show)
+
+data CsvFileSchema raw domain = CsvFileSchema
+  { schemaDecodeCsv :: ByteString -> Either CsvStructureError [IndexedRow raw]
+  , schemaValidateRow :: SourceFile -> IndexedRow raw -> Validation (NonEmpty ValidationError) domain
+  , schemaIdField :: CsvField
+  , schemaGetRawId :: raw -> Text
+  }
 
 data RowContext = RowContext
   { rowContextSourceFile :: SourceFile
@@ -200,26 +216,78 @@ validationErrorRawValue err =
     MissingHeaderValidationError _ -> Nothing
     FieldValidationError info -> Just (fieldErrorRawValue info)
 
+fileReadError :: SourceFile -> Text -> ValidationError
+fileReadError sourceFile msg =
+  ValidationError
+    { validationErrorSourceFile = sourceFile
+    , validationErrorDetail =
+        FileValidationError
+          FileErrorInfo
+            { fileErrorCode = FileReadError
+            , fileErrorMessage = msg
+            }
+    }
+
 validateInputs :: RawInputs -> Either (NonEmpty ValidationError) ValidatedInputs
 validateInputs inputs =
+  fmap
+    snd
+    ( validateReadInputs
+        ReadInputs
+          { readBankInput = Right (rawBankInput inputs)
+          , readLedgerInput = Right (rawLedgerInput inputs)
+          }
+    )
+
+validateReadInputs
+  :: ReadInputs
+  -> Either (NonEmpty ValidationError) (RawInputs, ValidatedInputs)
+validateReadInputs inputs =
   validationToEither $
-    ValidatedInputs
-      <$> validateFile decodeBankCsv validateBankRow BankTxIdField rawBankTxId (rawBankInput inputs)
-      <*> validateFile decodeLedgerCsv validateLedgerRow LedgerEntryIdField rawLedgerEntryId (rawLedgerInput inputs)
+    combine
+      <$> validateReadOne bankCsvSchema (readBankInput inputs)
+      <*> validateReadOne ledgerCsvSchema (readLedgerInput inputs)
+  where
+    combine (bankRaw, bankVals) (ledgerRaw, ledgerVals) =
+      (RawInputs bankRaw ledgerRaw, ValidatedInputs bankVals ledgerVals)
+
+bankCsvSchema :: CsvFileSchema RawBankRow BankActual
+bankCsvSchema =
+  CsvFileSchema
+    { schemaDecodeCsv = decodeBankCsv
+    , schemaValidateRow = validateBankRow
+    , schemaIdField = BankTxIdField
+    , schemaGetRawId = rawBankTxId
+    }
+
+ledgerCsvSchema :: CsvFileSchema RawLedgerRow LedgerEntry
+ledgerCsvSchema =
+  CsvFileSchema
+    { schemaDecodeCsv = decodeLedgerCsv
+    , schemaValidateRow = validateLedgerRow
+    , schemaIdField = LedgerEntryIdField
+    , schemaGetRawId = rawLedgerEntryId
+    }
+
+validateReadOne
+  :: CsvFileSchema raw domain
+  -> Either ValidationError CsvInput
+  -> Validation (NonEmpty ValidationError) (CsvInput, [domain])
+validateReadOne schema result =
+  case result of
+    Left err -> failure err
+    Right input -> (input,) <$> validateFile schema input
 
 validateFile
-  :: (ByteString -> Either CsvStructureError [IndexedRow raw])
-  -> (SourceFile -> IndexedRow raw -> Validation (NonEmpty ValidationError) domain)
-  -> CsvField
-  -> (raw -> Text)
+  :: CsvFileSchema raw domain
   -> CsvInput
   -> Validation (NonEmpty ValidationError) [domain]
-validateFile decodeCsv validateRow idField getRawId input =
-  case decodeCsv (csvInputBytes input) of
+validateFile schema input =
+  case schemaDecodeCsv schema (csvInputBytes input) of
     Left err -> structureErrors sourceFile err
     Right rows ->
-      traverse (validateRow sourceFile) rows
-        <* checkDuplicateIds sourceFile idField getRawId rows
+      traverse (schemaValidateRow schema sourceFile) rows
+        <* checkDuplicateIds sourceFile (schemaIdField schema) (schemaGetRawId schema) rows
   where
     sourceFile = csvInputSourceFile input
 

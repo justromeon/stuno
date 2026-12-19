@@ -6,30 +6,21 @@ import Data.ByteString.Char8 qualified as BS8
 import Data.ByteString.Lazy qualified as BL
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NE
-import Data.Text (Text)
 import Data.Text.Encoding qualified as TE
 import Data.Time.Calendar (fromGregorian)
 import Stuno.Domain.Money (Currency (..), parseNonZeroMoney)
 import Stuno.Domain.Types
   ( BankActual (..)
-  , BankTxId
   , CsvField (..)
   , EntryType (..)
-  , FundId
   , LedgerEntry (..)
-  , LedgerEntryId
   , RowNumber
   , SourceFile
-  , WireRef
   , bankCurrency
   , headerRowNumber
   , ledgerCurrency
-  , mkBankTxId
-  , mkFundId
-  , mkLedgerEntryId
   , mkRowNumber
   , mkSourceFile
-  , mkWireRef
   )
 import Stuno.Report
   ( ValidationReportStatus (..)
@@ -38,6 +29,15 @@ import Stuno.Report
   , validationReportErrorCount
   , validationReportErrors
   , validationReportStatus
+  )
+import Stuno.TestSupport
+  ( expectBankTxId
+  , expectFundId
+  , expectLedgerEntryId
+  , expectRight
+  , expectRowNumber
+  , expectSourceFile
+  , expectWireRef
   )
 import Stuno.Validate
   ( CsvInput (..)
@@ -601,33 +601,3 @@ errorSummary err =
   , validationErrorField err
   , validationErrorCode err
   )
-
-expectRight :: Show e => Either e a -> IO a
-expectRight (Right a) = pure a
-expectRight (Left err) = do
-  expectationFailure ("unexpected Left: " <> show err)
-  fail (show err)
-
-expectJust :: String -> Maybe a -> IO a
-expectJust _ (Just a) = pure a
-expectJust label Nothing = do
-  expectationFailure ("unexpected Nothing for " <> label)
-  fail label
-
-expectSourceFile :: Text -> IO SourceFile
-expectSourceFile = expectJust "SourceFile" . mkSourceFile
-
-expectBankTxId :: Text -> IO BankTxId
-expectBankTxId = expectJust "BankTxId" . mkBankTxId
-
-expectLedgerEntryId :: Text -> IO LedgerEntryId
-expectLedgerEntryId = expectJust "LedgerEntryId" . mkLedgerEntryId
-
-expectFundId :: Text -> IO FundId
-expectFundId = expectJust "FundId" . mkFundId
-
-expectWireRef :: Text -> IO WireRef
-expectWireRef = expectJust "WireRef" . mkWireRef
-
-expectRowNumber :: Int -> IO RowNumber
-expectRowNumber = expectJust "RowNumber" . mkRowNumber

@@ -22,10 +22,14 @@ library
   import: warnings
   hs-source-dirs: src
   exposed-modules:
+    Stuno
     Stuno.Csv
     Stuno.Domain.Money
     Stuno.Domain.Types
+    Stuno.Reconcile
     Stuno.Report
+    Stuno.Report.Json
+    Stuno.Report.Summary
     Stuno.Validate
   build-depends:
     aeson >= 2.1 && < 3,
@@ -34,6 +38,8 @@ library
     bytestring >= 0.11 && < 1,
     cassava >= 0.5 && < 1,
     containers >= 0.6 && < 1,
+    cryptohash-sha256 >= 0.11 && < 1,
+    filepath >= 1.4 && < 2,
     text >= 2.0 && < 3,
     time >= 1.12 && < 2,
     validation-selective >= 0.2 && < 1,
@@ -45,22 +51,35 @@ executable stuno
   main-is: Main.hs
   build-depends:
     base >= 4.18 && < 5,
-    stuno
+    bytestring >= 0.11 && < 1,
+    optparse-applicative >= 0.17 && < 1,
+    stuno,
+    text >= 2.0 && < 3
 
 test-suite stuno-test
   import: warnings
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Spec.hs
+  build-tool-depends:
+    stuno:stuno
   other-modules:
+    Stuno.CliSpec
     Stuno.MoneySpec
+    Stuno.ReconcileSpec
+    Stuno.ReportSpec
+    Stuno.TestSupport
     Stuno.TypesSpec
     Stuno.ValidateSpec
   build-depends:
     QuickCheck >= 2.14 && < 3,
     base >= 4.18 && < 5,
     bytestring >= 0.11 && < 1,
+    containers >= 0.6 && < 1,
+    directory >= 1.3 && < 2,
+    filepath >= 1.4 && < 2,
     hspec >= 2.11 && < 3,
+    process >= 1.6 && < 2,
     stuno,
     text >= 2.0 && < 3,
     time >= 1.12 && < 2

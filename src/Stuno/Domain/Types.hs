@@ -19,7 +19,12 @@ module Stuno.Domain.Types
   , unRowNumber
   , SourceFile
   , mkSourceFile
+  , defaultBankSourceFile
+  , defaultLedgerSourceFile
   , unSourceFile
+  , sourceFileBasename
+  , normalizeSourceFileBasename
+  , sourceFileFromPath
   , CsvField (..)
   , formatCsvField
   , EntryType (..)
@@ -40,6 +45,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time.Calendar (Day)
 import Stuno.Domain.Money (Currency, Money, moneyCurrency)
+import System.FilePath (dropTrailingPathSeparator, takeFileName)
 
 newtype BankTxId = BankTxId { unBankTxId :: Text }
   deriving stock (Eq, Ord, Show)
@@ -125,6 +131,34 @@ nextRowNumber (RowNumber n) = RowNumber (n + 1)
 
 mkSourceFile :: Text -> Maybe SourceFile
 mkSourceFile = fmap SourceFile . nonEmptyTrimmed
+
+defaultBankSourceFile :: SourceFile
+defaultBankSourceFile = SourceFile "bank_actuals.csv"
+
+defaultLedgerSourceFile :: SourceFile
+defaultLedgerSourceFile = SourceFile "portfolio_ledger.csv"
+
+sourceFileBasename :: SourceFile -> Text
+sourceFileBasename sf =
+  let raw = unSourceFile sf
+      candidate = T.pack (takeFileName (stripTrailingSeparators (T.unpack raw)))
+   in case nonEmptyTrimmed candidate of
+        Just base -> base
+        Nothing -> raw
+
+stripTrailingSeparators :: FilePath -> FilePath
+stripTrailingSeparators path =
+  let stripped = dropTrailingPathSeparator path
+   in if stripped == path then path else stripTrailingSeparators stripped
+
+normalizeSourceFileBasename :: SourceFile -> SourceFile
+normalizeSourceFileBasename = SourceFile . sourceFileBasename
+
+sourceFileFromPath :: SourceFile -> FilePath -> SourceFile
+sourceFileFromPath fallback path =
+  case mkSourceFile (T.pack path) of
+    Just sf -> normalizeSourceFileBasename sf
+    Nothing -> fallback
 
 data EntryType
   = CapitalCall
